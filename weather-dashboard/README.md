@@ -92,7 +92,7 @@ npx http-server
   ```
   https://api.openweathermap.org/data/2.5/forecast
   ```
-- **Authentication**: Free API key (included)
+- **Authentication**: A personal OpenWeather key is required
 - **Rate Limit**: 60 calls/minute for free tier
 
 ### Key API Features Used
@@ -154,11 +154,11 @@ if (!appState.currentWeather) {
 }
 ```
 
-### Modify API Key
-Replace the API key in `script.js`:
-```javascript
-const API_KEY = 'your-api-key-here';
-```
+### Connect OpenWeather
+
+Enter your own OpenWeather key in the password field and choose **Use key**. The dashboard starts with London unless you have already entered a city. Reload to clear the key. Check that blank input sends no request and that a city loads with a valid key.
+
+This static demo sends the key directly to OpenWeather. Browser tools can see request URLs. Never commit a key or use a shared production credential here. A hosted shared service needs a server-side proxy.
 
 ### Add More Suggestions
 Edit the suggestions array in `handleSearchInput()`:
