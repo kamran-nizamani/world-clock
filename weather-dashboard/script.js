@@ -3,7 +3,31 @@
 // ============================================
 
 // OpenWeatherMap API Configuration
-const API_KEY = 'e82b5a13de437d18c8a6b953d09b6b2c'; // Free tier API key
+let weatherKey = '';
+
+function setupWeatherAccess() {
+    const form = document.createElement('form');
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.autocomplete = 'off';
+    input.placeholder = 'OpenWeather API key (this page only)';
+    input.setAttribute('aria-label', input.placeholder);
+    input.required = true;
+    const button = document.createElement('button');
+    button.type = 'submit';
+    button.textContent = 'Use key';
+    form.append(input, button);
+    searchInput.parentElement.before(form);
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        const value = input.value.trim();
+        if (!value) return;
+        weatherKey = encodeURIComponent(value);
+        input.value = '';
+        button.textContent = 'Change key';
+        searchCity(searchInput.value.trim() || 'London');
+    });
+}
 const BASE_URL = 'https://api.openweathermap.org';
 
 // ============================================
@@ -71,10 +95,7 @@ function init() {
     loadSettings();
     renderSavedCities();
     
-    // Load default city if no current weather
-    if (!appState.currentWeather) {
-        searchCity('London');
-    }
+    setupWeatherAccess();
 }
 
 // ============================================
@@ -127,6 +148,7 @@ function searchCity(city) {
 }
 
 function handleCurrentLocation() {
+    if (!weatherKey) return showError('Enter an OpenWeather API key first.');
     if (navigator.geolocation) {
         showLoading();
         navigator.geolocation.getCurrentPosition(
@@ -149,11 +171,12 @@ function handleCurrentLocation() {
 // ============================================
 
 async function fetchWeather(city) {
+    if (!weatherKey) return showError('Enter an OpenWeather API key first.');
     showLoading();
     try {
         // Get current weather
         const weatherResponse = await fetch(
-            `${BASE_URL}/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric`
+            `${BASE_URL}/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${weatherKey}&units=metric`
         );
 
         if (!weatherResponse.ok) {
@@ -165,7 +188,7 @@ async function fetchWeather(city) {
 
         // Get forecast data
         const forecastResponse = await fetch(
-            `${BASE_URL}/data/2.5/forecast?q=${city}&appid=${API_KEY}&units=metric`
+            `${BASE_URL}/data/2.5/forecast?q=${encodeURIComponent(city)}&appid=${weatherKey}&units=metric`
         );
 
         const forecastData = await forecastResponse.json();
@@ -186,11 +209,12 @@ async function fetchWeather(city) {
 }
 
 async function fetchWeatherByCoords(lat, lon) {
+    if (!weatherKey) return showError('Enter an OpenWeather API key first.');
     showLoading();
     try {
         // Get current weather
         const weatherResponse = await fetch(
-            `${BASE_URL}/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`
+            `${BASE_URL}/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${weatherKey}&units=metric`
         );
 
         const weatherData = await weatherResponse.json();
@@ -198,7 +222,7 @@ async function fetchWeatherByCoords(lat, lon) {
 
         // Get forecast data
         const forecastResponse = await fetch(
-            `${BASE_URL}/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`
+            `${BASE_URL}/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${weatherKey}&units=metric`
         );
 
         const forecastData = await forecastResponse.json();
