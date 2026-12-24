@@ -4,6 +4,8 @@
 
 // OpenWeatherMap API Configuration
 let weatherKey = '';
+let latestWeatherRequest = 0;
+let weatherRequestPending = false;
 
 function setupWeatherAccess() {
     const form = document.createElement('form');
@@ -149,97 +151,102 @@ function searchCity(city) {
 
 function handleCurrentLocation() {
     if (!weatherKey) return showError('Enter an OpenWeather API key first.');
-    if (navigator.geolocation) {
-        showLoading();
-        navigator.geolocation.getCurrentPosition(
-            (position) => {
-                const { latitude, longitude } = position.coords;
-                fetchWeatherByCoords(latitude, longitude);
-            },
-            (error) => {
-                hideLoading();
-                showError('Unable to get your location. Please enable location access.');
-            }
-        );
-    } else {
-        showError('Geolocation is not supported by your browser.');
+    if (!navigator.geolocation) {
+        return showError('Geolocation is not supported by your browser.');
     }
+
+    // Reserve the request before waiting for permission or coordinates, so a
+    // later search (including changing the session key) supersedes this one.
+    const request = beginWeatherRequest();
+    navigator.geolocation.getCurrentPosition(
+        (position) => {
+            if (!isLatestWeatherRequest(request)) return;
+            const { latitude, longitude } = position.coords;
+            fetchWeatherByCoords(latitude, longitude, request);
+        },
+        () => {
+            if (!isLatestWeatherRequest(request)) return;
+            finishWeatherRequest(request);
+            showError('Unable to get your location. Please enable location access.');
+        }
+    );
 }
 
 // ============================================
 // API Functions
 // ============================================
 
-async function fetchWeather(city) {
-    if (!weatherKey) return showError('Enter an OpenWeather API key first.');
-    showLoading();
-    try {
-        // Get current weather
-        const weatherResponse = await fetch(
-            `${BASE_URL}/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${weatherKey}&units=metric`
-        );
-
-        if (!weatherResponse.ok) {
-            throw new Error('City not found');
-        }
-
-        const weatherData = await weatherResponse.json();
-        appState.currentWeather = weatherData;
-
-        // Get forecast data
-        const forecastResponse = await fetch(
-            `${BASE_URL}/data/2.5/forecast?q=${encodeURIComponent(city)}&appid=${weatherKey}&units=metric`
-        );
-
-        const forecastData = await forecastResponse.json();
-        appState.forecast = forecastData;
-        appState.lastUpdated = new Date();
-
-        // Save city if not already saved
-        saveCityToList(city);
-
-        // Render UI
-        renderCurrentWeather();
-        renderForecast();
-        hideLoading();
-    } catch (error) {
-        hideLoading();
-        showError(error.message);
+function beginWeatherRequest() {
+    if (!weatherKey) {
+        showError('Enter an OpenWeather API key first.');
+        return null;
     }
+
+    const request = { id: ++latestWeatherRequest, key: weatherKey };
+    weatherRequestPending = true;
+    showLoading();
+    return request;
 }
 
-async function fetchWeatherByCoords(lat, lon) {
-    if (!weatherKey) return showError('Enter an OpenWeather API key first.');
-    showLoading();
+function isLatestWeatherRequest(request) {
+    return request.id === latestWeatherRequest;
+}
+
+function finishWeatherRequest(request) {
+    if (!isLatestWeatherRequest(request)) return;
+    weatherRequestPending = false;
+    hideLoading();
+}
+
+async function fetchWeather(city) {
+    const request = beginWeatherRequest();
+    if (!request) return;
+    return fetchWeatherPair(`q=${encodeURIComponent(city)}`, request, city);
+}
+
+async function fetchWeatherByCoords(lat, lon, request = beginWeatherRequest()) {
+    if (!request || !isLatestWeatherRequest(request)) return;
+    return fetchWeatherPair(`lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`, request);
+}
+
+async function fetchWeatherPair(query, request, city) {
+    let errorMessage = 'Unable to fetch current weather. Check the city and API key.';
     try {
-        // Get current weather
-        const weatherResponse = await fetch(
-            `${BASE_URL}/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${weatherKey}&units=metric`
-        );
-
+        const params = `${query}&appid=${request.key}&units=metric`;
+        const weatherResponse = await fetch(`${BASE_URL}/data/2.5/weather?${params}`);
+        if (!isLatestWeatherRequest(request)) return;
+        if (!weatherResponse.ok) throw new Error('Current weather request failed');
         const weatherData = await weatherResponse.json();
-        appState.currentWeather = weatherData;
+        if (!isLatestWeatherRequest(request)) return;
+        if (!weatherData?.main || !weatherData?.wind || !weatherData?.sys ||
+            !weatherData?.weather?.[0]) {
+            throw new Error('Invalid current weather response');
+        }
 
-        // Get forecast data
-        const forecastResponse = await fetch(
-            `${BASE_URL}/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${weatherKey}&units=metric`
-        );
-
+        errorMessage = 'Unable to fetch the forecast. Please try again.';
+        const forecastResponse = await fetch(`${BASE_URL}/data/2.5/forecast?${params}`);
+        if (!isLatestWeatherRequest(request)) return;
+        if (!forecastResponse.ok) throw new Error('Forecast request failed');
         const forecastData = await forecastResponse.json();
+        if (!isLatestWeatherRequest(request)) return;
+        if (!Array.isArray(forecastData?.list) ||
+            forecastData.list.some(item => !item?.main || !item?.weather?.[0])) {
+            throw new Error('Invalid forecast response');
+        }
+
+        // Commit only a complete pair belonging to the latest request.
+        appState.currentWeather = weatherData;
         appState.forecast = forecastData;
         appState.lastUpdated = new Date();
-
-        // Save city if not already saved
-        const cityName = weatherData.name;
-        saveCityToList(cityName);
-
-        // Render UI
+        saveCityToList(city ?? weatherData.name);
         renderCurrentWeather();
         renderForecast();
-        hideLoading();
-    } catch (error) {
-        hideLoading();
-        showError('Unable to fetch weather data.');
+    } catch {
+        // Do not display provider/network exception text, which may contain
+        // request URLs or other details; old requests cannot change the UI.
+        if (isLatestWeatherRequest(request)) showError(errorMessage);
+    } finally {
+        finishWeatherRequest(request);
     }
 }
 
@@ -491,7 +498,8 @@ function setupAutoRefresh() {
     const refreshMinutes = parseInt(appState.settings.autoRefresh);
     if (refreshMinutes > 0) {
         appState.autoRefreshInterval = setInterval(() => {
-            if (appState.currentWeather) {
+            // A background refresh must not supersede a pending user search.
+            if (appState.currentWeather && !weatherRequestPending) {
                 fetchWeather(appState.currentWeather.name);
             }
         }, refreshMinutes * 60 * 1000);

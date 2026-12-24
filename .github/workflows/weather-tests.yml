@@ -1,0 +1,19 @@
+name: Weather request tests
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, fix/weather-session-configuration]
+permissions:
+  contents: read
+jobs:
+  weather:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check script.js
+      - run: node --check weather-dashboard/script.js
+      - run: node --test tests/weather-requests.test.cjs

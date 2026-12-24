@@ -33,7 +33,7 @@ A beautiful, responsive weather dashboard that fetches real-time weather data fr
 ### Option 1: Direct Usage
 1. Download all files to your computer
 2. Open `index.html` in your web browser
-3. Start searching for cities!
+3. Enter your own OpenWeather API key in the form, then search for cities. The key stays in page memory and is cleared on reload. It is only sent to OpenWeather; never commit it to the repository.
 
 ### Option 2: GitHub Pages
 If hosted on GitHub Pages, simply visit your deployed URL.
@@ -50,6 +50,12 @@ npx http-server
 
 # Open http://localhost:8000
 ```
+
+### Offline regression tests
+
+Run `node --test tests/weather-requests.test.cjs` from the repository root
+(Node.js 20+). Tests use mocked network responses and location callbacks, not
+a real API key, provider account, or location.
 
 ## 📖 How to Use
 
