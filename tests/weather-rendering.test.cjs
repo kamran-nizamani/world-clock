@@ -1,0 +1,119 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+const script = readFileSync(join(__dirname, '../weather-dashboard/script.js'), 'utf8');
+
+// Strict DOM test double: text data must never enter an HTML parser, and
+// event handlers must be bound as functions rather than inline attributes.
+class Element {
+  constructor(tag = 'div') {
+    this.tagName = tag;
+    this.children = [];
+    this.textContent = '';
+    this.className = '';
+    this.style = {};
+    this.attributes = new Map();
+    this.listeners = new Map();
+    this.classList = { add() {}, remove() {} };
+  }
+  set innerHTML(_) { throw new Error('render must not parse data as HTML'); }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+  setAttribute(name, value) {
+    assert.ok(!name.startsWith('on'), 'inline event attributes are not allowed');
+    this.attributes.set(name, String(value));
+  }
+  removeAttribute(name) { this.attributes.delete(name); delete this[name]; }
+  addEventListener(name, listener) { this.listeners.set(name, listener); }
+  click(event = {}) { return this.listeners.get('click')?.(event); }
+  findClass(name) {
+    if (this.className.split(' ').includes(name)) return this;
+    for (const child of this.children) {
+      const match = child.findClass(name);
+      if (match) return match;
+    }
+  }
+}
+function harness() {
+  const nodes = new Map();
+  const get = id => {
+    if (!nodes.has(id)) nodes.set(id, new Element());
+    return nodes.get(id);
+  };
+  const context = vm.createContext({
+    document: { getElementById: get, querySelector: get, createElement: tag => new Element(tag), addEventListener() {} },
+    window: { addEventListener() {} },
+    localStorage: { getItem: () => null, setItem() {} },
+    setTimeout() {}, clearInterval() {}, setInterval() {},
+    fetch() { throw new Error('network disabled'); },
+  });
+  vm.runInContext(script, context);
+  return { get, context, run: source => vm.runInContext(source, context) };
+}
+
+test('saved city names and descriptions are displayed literally; clicks use exact city', () => {
+  const h = harness();
+  const name = "O'Brien <b>town</b>";
+  const description = '<b>cloudy</b>';
+  h.context.fixture = { name, temp: 21, weather: description };
+  h.run(`
+    appState.savedCities = [fixture];
+    globalThis.selected = [];
+    searchCity = name => selected.push(name);
+    renderSavedCities();
+  `);
+  const container = h.get('savedCitiesContainer');
+  const card = container.children[0];
+  assert.equal(card.findClass('city-name').textContent, name);
+  assert.equal(card.findClass('city-weather').textContent, description);
+  assert.equal(card.findClass('city-temp').textContent, '21°');
+  card.click();
+  assert.deepEqual(Array.from(h.context.selected), [name]);
+
+  let stopped = false;
+  card.findClass('city-remove').click({ stopPropagation() { stopped = true; } });
+  assert.ok(stopped);
+  assert.equal(container.children.length, 0);
+  assert.equal(h.get('emptySavedCities').style.display, 'block');
+  assert.deepEqual(Array.from(h.context.selected), [name]);
+});
+
+test('forecast strings are literal text and unexpected icon codes produce no image URL', () => {
+  const h = harness();
+  const description = '<b>rain</b>';
+  h.context.fixture = {
+    list: [
+      { dt: 1700000000, main: { temp: 11, temp_max: 12, temp_min: 10 }, weather: [{ icon: '01d', description }] },
+      { dt: 1700200000, main: { temp: 14, temp_max: 16, temp_min: 9 }, weather: [{ icon: 'unexpected-code', description: 'clear' }] },
+    ],
+  };
+  h.run('appState.forecast = fixture; renderForecast()');
+  const cards = h.get('forecastContainer').children;
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].findClass('forecast-desc').textContent, description);
+  assert.equal(cards[0].findClass('forecast-max').textContent, '12°C');
+  assert.equal(cards[0].findClass('forecast-icon').children[0].src, 'https://openweathermap.org/img/wn/01d@2x.png');
+  assert.equal(cards[1].findClass('forecast-icon').children[0].src, undefined);
+  assert.equal(cards[1].findClass('forecast-desc').textContent, 'clear');
+  h.run("appState.settings.tempUnit = 'fahrenheit'; renderForecast()");
+  assert.equal(h.get('forecastContainer').children[0].findClass('forecast-max').textContent, '54°F');
+});
+
+test('current weather displays literal provider text and clears an invalid icon', () => {
+  const h = harness();
+  h.context.fixture = {
+    name: '<b>city</b>', sys: { country: 'XX', sunrise: 1700000000, sunset: 1700040000 },
+    main: { temp: 15, feels_like: 14, humidity: 50, pressure: 1010 },
+    wind: { speed: 2 }, visibility: 10000,
+    weather: [{ description: 'light <b>rain</b>', icon: '01n' }],
+  };
+  h.run('appState.currentWeather = fixture; renderCurrentWeather()');
+  assert.equal(h.get('cityName').textContent, '<b>city</b>, XX');
+  assert.equal(h.get('weatherDesc').textContent, 'light <b>rain</b>');
+  assert.equal(h.get('weatherIcon').src, 'https://openweathermap.org/img/wn/01n@4x.png');
+  h.run("appState.currentWeather.weather[0].icon = 'not-an-icon'; renderCurrentWeather()");
+  assert.equal(h.get('weatherIcon').src, undefined);
+});

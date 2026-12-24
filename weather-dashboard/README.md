@@ -53,8 +53,8 @@ npx http-server
 
 ### Offline regression tests
 
-Run `node --test tests/weather-requests.test.cjs` from the repository root
-(Node.js 20+). Tests use mocked network responses and location callbacks, not
+Run `node --test tests/*.test.cjs` from the repository root
+(Node.js 20+). Tests use mocked network responses, location callbacks, and DOM elements, not
 a real API key, provider account, or location.
 
 ## 📖 How to Use

@@ -254,6 +254,23 @@ async function fetchWeatherPair(query, request, city) {
 // Rendering Functions
 // ============================================
 
+// Treat weather and saved-city values as text, never markup or inline code.
+function weatherElement(tag, className, value) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (value !== undefined) element.textContent = String(value);
+    return element;
+}
+
+function setWeatherIcon(image, icon, size) {
+    // OpenWeather icon identifiers have two digits and a day/night suffix.
+    if (typeof icon === 'string' && /^\d{2}[dn]$/.test(icon)) {
+        image.src = `https://openweathermap.org/img/wn/${icon}@${size}x.png`;
+    } else {
+        image.removeAttribute('src');
+    }
+}
+
 function renderCurrentWeather() {
     const data = appState.currentWeather;
     const settings = appState.settings;
@@ -304,14 +321,11 @@ function renderCurrentWeather() {
         hour12: true
     });
 
-    // Get weather icon
-    const iconUrl = `https://openweathermap.org/img/wn/${data.weather[0].icon}@4x.png`;
-
     // Update DOM
     document.getElementById('cityName').textContent = `${data.name}, ${data.sys.country}`;
     document.getElementById('currentDate').textContent = dateString;
     document.getElementById('temperature').textContent = Math.round(temp);
-    document.getElementById('weatherIcon').src = iconUrl;
+    setWeatherIcon(document.getElementById('weatherIcon'), data.weather[0].icon, 4);
     document.getElementById('weatherDesc').textContent = data.weather[0].description;
     document.getElementById('feelsLike').textContent = `Feels like ${Math.round(feelsLike)}${tempUnit}`;
     document.getElementById('humidity').textContent = `${data.main.humidity}%`;
@@ -355,62 +369,66 @@ function renderForecast() {
         }
     });
 
-    // Render forecast cards
-    forecastContainer.innerHTML = Object.entries(dailyForecasts)
-        .slice(0, 5)
-        .map(([day, item]) => {
-            let temp = item.main.temp;
-            let tempMax = item.main.temp_max;
-            let tempMin = item.main.temp_min;
+    // Render provider data through DOM text and property assignments.
+    const cards = Object.entries(dailyForecasts).slice(0, 5).map(([day, item]) => {
+        let tempMax = item.main.temp_max;
+        let tempMin = item.main.temp_min;
 
-            if (settings.tempUnit === 'fahrenheit') {
-                temp = Math.round((temp * 9/5) + 32);
-                tempMax = Math.round((tempMax * 9/5) + 32);
-                tempMin = Math.round((tempMin * 9/5) + 32);
-            }
+        if (settings.tempUnit === 'fahrenheit') {
+            tempMax = Math.round((tempMax * 9/5) + 32);
+            tempMin = Math.round((tempMin * 9/5) + 32);
+        }
 
-            const iconUrl = `https://openweathermap.org/img/wn/${item.weather[0].icon}@2x.png`;
-
-            return `
-                <div class="forecast-card">
-                    <div class="forecast-day">${day}</div>
-                    <div class="forecast-icon">
-                        <img src="${iconUrl}" alt="Weather icon">
-                    </div>
-                    <div class="forecast-temps">
-                        <span class="forecast-max">${tempMax}${tempUnit}</span>
-                        <span class="forecast-min">${tempMin}${tempUnit}</span>
-                    </div>
-                    <div class="forecast-desc">${item.weather[0].description}</div>
-                </div>
-            `;
-        })
-        .join('');
+        const card = weatherElement('div', 'forecast-card');
+        const icon = weatherElement('div', 'forecast-icon');
+        const image = document.createElement('img');
+        image.alt = 'Weather icon';
+        setWeatherIcon(image, item.weather[0].icon, 2);
+        icon.append(image);
+        const temps = weatherElement('div', 'forecast-temps');
+        temps.append(
+            weatherElement('span', 'forecast-max', `${tempMax}${tempUnit}`),
+            weatherElement('span', 'forecast-min', `${tempMin}${tempUnit}`)
+        );
+        card.append(
+            weatherElement('div', 'forecast-day', day),
+            icon,
+            temps,
+            weatherElement('div', 'forecast-desc', item.weather[0].description)
+        );
+        return card;
+    });
+    forecastContainer.replaceChildren(...cards);
 
     forecastSection.classList.remove('hidden');
 }
 
 function renderSavedCities() {
     const cities = appState.savedCities;
+    emptySavedCities.style.display = cities.length === 0 ? 'block' : 'none';
 
-    if (cities.length === 0) {
-        savedCitiesContainer.innerHTML = '';
-        emptySavedCities.style.display = 'block';
-        return;
-    }
+    const cards = cities.map(city => {
+        const card = weatherElement('div', 'city-card');
+        card.addEventListener('click', () => searchCity(city.name));
 
-    emptySavedCities.style.display = 'none';
+        const remove = weatherElement('button', 'city-remove');
+        remove.type = 'button';
+        remove.setAttribute('aria-label', `Remove ${city.name}`);
+        remove.append(weatherElement('i', 'fas fa-times'));
+        remove.addEventListener('click', event => {
+            event.stopPropagation();
+            removeCity(city.name);
+        });
 
-    savedCitiesContainer.innerHTML = cities.map(city => `
-        <div class="city-card" onclick="searchCity('${city.name}')">
-            <button class="city-remove" onclick="event.stopPropagation(); removeCity('${city.name}')">
-                <i class="fas fa-times"></i>
-            </button>
-            <div class="city-name">${city.name}</div>
-            <div class="city-temp">${city.temp}°</div>
-            <div class="city-weather">${city.weather}</div>
-        </div>
-    `).join('');
+        card.append(
+            remove,
+            weatherElement('div', 'city-name', city.name),
+            weatherElement('div', 'city-temp', `${city.temp}°`),
+            weatherElement('div', 'city-weather', city.weather)
+        );
+        return card;
+    });
+    savedCitiesContainer.replaceChildren(...cards);
 }
 
 function saveCityToList(cityName) {

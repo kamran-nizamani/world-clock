@@ -16,4 +16,4 @@ jobs:
           node-version: 20
       - run: node --check script.js
       - run: node --check weather-dashboard/script.js
-      - run: node --test tests/weather-requests.test.cjs
+      - run: node --test tests/*.test.cjs
