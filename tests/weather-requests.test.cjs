@@ -167,3 +167,23 @@ test('auto-refresh does not interrupt a pending explicit search', async () => {
   assert.equal(h.requests.length, 3);
   assert.match(h.requests[2].url, /q=New&/);
 });
+
+test('invalid forecast sample does not replace the previous complete pair', async () => {
+  for (const sample of [
+    { dt: '1700000000', main: { temp: 12 }, weather: [{ icon: '01d' }] },
+    { dt: 1700000000, main: { temp: null }, weather: [{ icon: '01d' }] },
+    { dt: 1700000000, main: {}, weather: [{ icon: '01d' }] },
+  ]) {
+    const h = harness();
+    h.run("appState.currentWeather = {name:'Previous'}; appState.forecast = {city:{name:'Previous'}}");
+    const p = h.run("weatherKey='test-key'; fetchWeather('New')");
+    h.requests[0].resolve(response(weather('New')));
+    await tick();
+    h.requests[1].resolve(response({ city: { name: 'New' }, list: [sample] }));
+    await p;
+    assert.equal(h.run('appState.currentWeather.name'), 'Previous');
+    assert.equal(h.run('appState.forecast.city.name'), 'Previous');
+    assert.ok(h.effects().some(effect => effect.startsWith('error:')));
+    assert.ok(!h.effects().some(effect => effect.startsWith('saved:')));
+  }
+});

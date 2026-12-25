@@ -230,7 +230,8 @@ async function fetchWeatherPair(query, request, city) {
         const forecastData = await forecastResponse.json();
         if (!isLatestWeatherRequest(request)) return;
         if (!Array.isArray(forecastData?.list) ||
-            forecastData.list.some(item => !item?.main || !item?.weather?.[0])) {
+            forecastData.list.some(item => !item?.main || !item?.weather?.[0] ||
+                !Number.isSafeInteger(item.dt) || !Number.isFinite(item.main.temp))) {
             throw new Error('Invalid forecast response');
         }
 
@@ -357,22 +358,41 @@ function renderForecast() {
         tempUnit = '°F';
     }
 
-    // Group forecast by day (take 1 entry per day)
-    const dailyForecasts = {};
+    // OpenWeather supplies UTC timestamps and the city's offset in seconds.
+    // Use the offset, then UTC formatting, rather than the viewer's timezone.
+    const offset = data.city?.timezone;
+    const hasOffset = Number.isInteger(offset) && Math.abs(offset) <= 86400;
+    const timezone = hasOffset ? offset : 0;
+    document.getElementById('forecastBasis').textContent =
+        'Range of available 3-hour temperatures; partial days possible. ' +
+        (hasOffset ? 'Dates use the city’s supplied UTC offset.' : 'City offset unavailable; dates use UTC.') +
+        ' Icon and description show the first sample of each day.';
 
-    data.list.forEach(item => {
-        const date = new Date(item.dt * 1000);
-        const day = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-
-        if (!dailyForecasts[day]) {
-            dailyForecasts[day] = item;
+    const dailyForecasts = new Map();
+    for (const item of data.list) {
+        const day = Math.floor((item.dt + timezone) / 86400);
+        const existing = dailyForecasts.get(day);
+        const temp = item.main.temp;
+        // temp_min/temp_max describe instantaneous spatial variation, not
+        // daily highs and lows. Aggregate the actual forecast temperatures.
+        if (existing) {
+            existing.max = Math.max(existing.max, temp);
+            existing.min = Math.min(existing.min, temp);
+            if (item.dt < existing.first.dt) existing.first = item;
+        } else {
+            dailyForecasts.set(day, { min: temp, max: temp, first: item });
         }
-    });
+    }
 
-    // Render provider data through DOM text and property assignments.
-    const cards = Object.entries(dailyForecasts).slice(0, 5).map(([day, item]) => {
-        let tempMax = item.main.temp_max;
-        let tempMin = item.main.temp_min;
+    // Render at most five dates in chronological order.
+    const cards = [...dailyForecasts.entries()].sort((a, b) => a[0] - b[0])
+        .slice(0, 5).map(([day, summary]) => {
+        const date = new Date(day * 86400000).toLocaleDateString('en-US', {
+            weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC'
+        });
+        const item = summary.first;
+        let tempMax = summary.max;
+        let tempMin = summary.min;
 
         if (settings.tempUnit === 'fahrenheit') {
             tempMax = Math.round((tempMax * 9/5) + 32);
@@ -391,7 +411,7 @@ function renderForecast() {
             weatherElement('span', 'forecast-min', `${tempMin}${tempUnit}`)
         );
         card.append(
-            weatherElement('div', 'forecast-day', day),
+            weatherElement('div', 'forecast-day', date),
             icon,
             temps,
             weatherElement('div', 'forecast-desc', item.weather[0].description)

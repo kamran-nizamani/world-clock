@@ -20,7 +20,7 @@ A beautiful, responsive weather dashboard that fetches real-time weather data fr
 - 🌀 Atmospheric pressure
 - 👁️ Visibility distance
 - 🌅 Sunrise and sunset times
-- 📅 5-day forecast with high/low temperatures
+- 📅 5-day forecast with sampled temperature ranges
 
 ### Customization Options
 - **Temperature Unit**: Switch between Celsius and Fahrenheit
@@ -63,6 +63,15 @@ a real API key, provider account, or location.
 1. Type a city name in the search box
 2. Click the search button or press Enter
 3. View current weather and forecast
+
+The forecast groups the available three-hour temperature samples by the
+city's supplied UTC offset (UTC if unavailable). Each card displays the
+lowest and highest sampled temperature, not an official daily minimum or
+maximum; the first/last day can be partial, and the icon and description
+represent the first available sample of that day. See the
+[OpenWeather 5-day/3-hour API documentation](https://openweathermap.org/api/forecast5).
+The fixed provider offset is used for the forecast window, not a complete
+time-zone/DST rule set.
 
 ### Use Current Location
 1. Click "Current Location" button

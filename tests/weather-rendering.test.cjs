@@ -94,12 +94,12 @@ test('forecast strings are literal text and unexpected icon codes produce no ima
   const cards = h.get('forecastContainer').children;
   assert.equal(cards.length, 2);
   assert.equal(cards[0].findClass('forecast-desc').textContent, description);
-  assert.equal(cards[0].findClass('forecast-max').textContent, '12°C');
+  assert.equal(cards[0].findClass('forecast-max').textContent, '11°C');
   assert.equal(cards[0].findClass('forecast-icon').children[0].src, 'https://openweathermap.org/img/wn/01d@2x.png');
   assert.equal(cards[1].findClass('forecast-icon').children[0].src, undefined);
   assert.equal(cards[1].findClass('forecast-desc').textContent, 'clear');
   h.run("appState.settings.tempUnit = 'fahrenheit'; renderForecast()");
-  assert.equal(h.get('forecastContainer').children[0].findClass('forecast-max').textContent, '54°F');
+  assert.equal(h.get('forecastContainer').children[0].findClass('forecast-max').textContent, '52°F');
 });
 
 test('current weather displays literal provider text and clears an invalid icon', () => {
@@ -116,4 +116,62 @@ test('current weather displays literal provider text and clears an invalid icon'
   assert.equal(h.get('weatherIcon').src, 'https://openweathermap.org/img/wn/01n@4x.png');
   h.run("appState.currentWeather.weather[0].icon = 'not-an-icon'; renderCurrentWeather()");
   assert.equal(h.get('weatherIcon').src, undefined);
+});
+
+test('forecast ranges use every available temperature in the city-local calendar day', () => {
+  const h = harness();
+  const sample = (utc, temp) => ({
+    dt: Date.parse(utc) / 1000,
+    // Optional instantaneous spatial extrema are not daily extrema.
+    main: { temp, temp_min: -50, temp_max: 50 },
+    weather: [{ icon: '01d', description: 'clear' }],
+  });
+  h.context.fixture = {
+    city: { timezone: 5 * 3600 },
+    list: [
+      sample('2026-12-25T15:00:00Z', 12),
+      sample('2026-12-25T18:00:00Z', 8),
+      sample('2026-12-25T21:00:00Z', 4),
+      sample('2026-12-26T00:00:00Z', 9),
+      sample('2026-12-26T03:00:00Z', 21),
+    ],
+  };
+  h.run('appState.forecast = fixture; renderForecast()');
+  const cards = h.get('forecastContainer').children;
+  assert.equal(cards.length, 2);
+  const range = card => [card.findClass('forecast-day').textContent,
+    card.findClass('forecast-min').textContent, card.findClass('forecast-max').textContent];
+  assert.deepEqual(cards.map(range), [['Fri, Dec 25', '8°C', '12°C'], ['Sat, Dec 26', '4°C', '21°C']]);
+  h.run("appState.settings.tempUnit = 'fahrenheit'; renderForecast()");
+  assert.deepEqual(h.get('forecastContainer').children.map(range),
+    [['Fri, Dec 25', '46°F', '54°F'], ['Sat, Dec 26', '39°F', '70°F']]);
+});
+
+test('negative city offset, unsorted samples, and missing optional extrema', () => {
+  const h = harness();
+  const sample = (utc, temp, description) => ({
+    dt: Date.parse(utc) / 1000, main: { temp },
+    weather: [{ icon: '01d', description }],
+  });
+  h.context.fixture = {
+    city: { timezone: -3.5 * 3600 },
+    list: [
+      sample('2026-12-26T06:00:00Z', 20, 'later'),
+      sample('2026-12-26T00:00:00Z', 6, 'previous day'),
+      sample('2026-12-26T03:00:00Z', 3, 'earlier'),
+      sample('2026-12-26T09:00:00Z', 10, 'later still'),
+    ],
+  };
+  h.run('appState.forecast = fixture; renderForecast()');
+  const cards = h.get('forecastContainer').children;
+  const range = card => [card.findClass('forecast-day').textContent,
+    card.findClass('forecast-min').textContent, card.findClass('forecast-max').textContent,
+    card.findClass('forecast-desc').textContent];
+  assert.deepEqual(cards.map(range),
+    [['Fri, Dec 25', '3°C', '6°C', 'previous day'], ['Sat, Dec 26', '10°C', '20°C', 'later']]);
+  assert.match(h.get('forecastBasis').textContent, /city’s supplied UTC offset/);
+  h.run('delete appState.forecast.city.timezone; renderForecast()');
+  assert.deepEqual(h.get('forecastContainer').children.map(range),
+    [['Sat, Dec 26', '3°C', '20°C', 'previous day']]);
+  assert.match(h.get('forecastBasis').textContent, /dates use UTC/);
 });
