@@ -272,6 +272,22 @@ function setWeatherIcon(image, icon, size) {
     }
 }
 
+// The provider's timestamps are UTC seconds, not viewer-local clock times.
+// Shift once, then format in UTC to preserve the supplied city offset.
+function formatCityTimestamp(seconds, offset, options) {
+    if (!Number.isSafeInteger(seconds)) return null;
+    const hasOffset = Number.isInteger(offset) && Math.abs(offset) <= 86400;
+    const shift = hasOffset ? offset : 0;
+    const date = new Date((seconds + shift) * 1000);
+    if (!Number.isFinite(date.getTime())) return null;
+    const hours = String(Math.floor(Math.abs(shift) / 3600)).padStart(2, '0');
+    const minutes = String(Math.floor(Math.abs(shift) % 3600 / 60)).padStart(2, '0');
+    const remainingSeconds = Math.abs(shift) % 60;
+    const suffix = remainingSeconds ? ':' + String(remainingSeconds).padStart(2, '0') : '';
+    const zone = shift === 0 ? 'UTC' : `UTC${shift < 0 ? '-' : '+'}${hours}:${minutes}${suffix}`;
+    return `${date.toLocaleString('en-US', { ...options, timeZone: 'UTC' })} (${zone})`;
+}
+
 function renderCurrentWeather() {
     const data = appState.currentWeather;
     const settings = appState.settings;
@@ -299,28 +315,15 @@ function renderCurrentWeather() {
         windUnit = 'mph';
     }
 
-    // Format date and time
-    const date = new Date();
-    const dateString = date.toLocaleDateString('en-US', {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
+    // Show when OpenWeather calculated these conditions, not when we render.
+    const calculated = formatCityTimestamp(data.dt, data.timezone, {
+        weekday: 'long', month: 'long', day: 'numeric',
+        hour: '2-digit', minute: '2-digit', hour12: true
     });
-
-    // Format sunrise and sunset
-    const sunrise = new Date(data.sys.sunrise * 1000).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-    });
-
-    const sunset = new Date(data.sys.sunset * 1000).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-    });
+    const dateString = calculated ? `Data calculated: ${calculated}` : 'Data calculation time unavailable';
+    const timeOptions = { hour: '2-digit', minute: '2-digit', hour12: true };
+    const sunrise = formatCityTimestamp(data.sys.sunrise, data.timezone, timeOptions) ?? 'Unavailable';
+    const sunset = formatCityTimestamp(data.sys.sunset, data.timezone, timeOptions) ?? 'Unavailable';
 
     // Update DOM
     document.getElementById('cityName').textContent = `${data.name}, ${data.sys.country}`;
@@ -337,13 +340,11 @@ function renderCurrentWeather() {
     document.getElementById('sunset').textContent = sunset;
     document.querySelector('.temp-unit').textContent = tempUnit;
 
-    // Update last updated time
-    const now = new Date();
-    lastUpdatedSpan.textContent = now.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-    });
+    // Record receipt of the complete pair, not settings changes or redraws.
+    lastUpdatedSpan.textContent = appState.lastUpdated?.toLocaleString('en-US', {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+        second: '2-digit', hour12: true, timeZone: 'UTC'
+    }) ?? '--';
 
     // Show current weather section
     currentWeatherSection.classList.remove('hidden');

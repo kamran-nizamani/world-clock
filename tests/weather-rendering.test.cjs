@@ -175,3 +175,53 @@ test('negative city offset, unsorted samples, and missing optional extrema', () 
     [['Sat, Dec 26', '3°C', '20°C', 'previous day']]);
   assert.match(h.get('forecastBasis').textContent, /dates use UTC/);
 });
+
+test('current data calculation and solar times use the selected city offset', () => {
+  const h = harness();
+  const seconds = value => Date.parse(value) / 1000;
+  h.context.fixture = {
+    name: 'Karachi', timezone: 18000, dt: seconds('2026-12-25T21:00:00Z'),
+    sys: { country: 'PK', sunrise: seconds('2026-12-26T02:10:00Z'), sunset: seconds('2026-12-26T12:45:00Z') },
+    main: { temp: 15, feels_like: 14, humidity: 50, pressure: 1010 },
+    wind: { speed: 2 }, visibility: 10000, weather: [{ description: 'clear', icon: '01d' }],
+  };
+  h.run('appState.currentWeather = fixture; renderCurrentWeather()');
+  assert.match(h.get('currentDate').textContent, /Data calculated: Saturday, December 26.*02:00 AM.*UTC\+05:00/);
+  assert.equal(h.get('sunrise').textContent, '07:10 AM (UTC+05:00)');
+  assert.equal(h.get('sunset').textContent, '05:45 PM (UTC+05:00)');
+  h.run('appState.currentWeather.timezone = -12600; renderCurrentWeather()');
+  assert.match(h.get('currentDate').textContent, /Friday, December 25.*05:30 PM.*UTC-03:30/);
+  assert.equal(h.get('sunrise').textContent, '10:40 PM (UTC-03:30)');
+});
+
+test('missing or invalid current timestamps are unavailable; invalid offsets use UTC', () => {
+  const h = harness();
+  h.context.fixture = {
+    name: 'City', timezone: '18000', dt: Date.parse('2026-12-26T02:10:00Z') / 1000,
+    sys: { country: 'XX', sunrise: null, sunset: '1700040000' },
+    main: { temp: 15, feels_like: 14, humidity: 50, pressure: 1010 },
+    wind: { speed: 2 }, visibility: 10000, weather: [{ description: 'clear', icon: '01d' }],
+  };
+  h.run('appState.currentWeather = fixture; renderCurrentWeather()');
+  assert.match(h.get('currentDate').textContent, /02:10 AM.*\(UTC\)/);
+  assert.equal(h.get('sunrise').textContent, 'Unavailable');
+  assert.equal(h.get('sunset').textContent, 'Unavailable');
+  h.run('delete appState.currentWeather.dt; appState.currentWeather.sys.sunset = Number.MAX_SAFE_INTEGER; renderCurrentWeather()');
+  assert.equal(h.get('currentDate').textContent, 'Data calculation time unavailable');
+  assert.equal(h.get('sunset').textContent, 'Unavailable');
+});
+
+test('unit rerender keeps the recorded successful fetch time', () => {
+  const h = harness();
+  h.context.fixture = {
+    name: 'City', timezone: 0, sys: { country: 'XX' },
+    main: { temp: 15, feels_like: 14, humidity: 50, pressure: 1010 },
+    wind: { speed: 2 }, visibility: 10000, weather: [{ description: 'clear', icon: '01d' }],
+  };
+  h.run('appState.currentWeather = fixture; appState.lastUpdated = new Date("2026-12-25T21:03:04Z"); renderCurrentWeather()');
+  assert.match(h.get('lastUpdated').textContent, /Dec 25.*09:03:04 PM/);
+  const received = h.get('lastUpdated').textContent;
+  h.run("appState.settings.tempUnit = 'fahrenheit'; renderCurrentWeather()");
+  assert.equal(h.get('lastUpdated').textContent, received);
+  assert.equal(h.get('temperature').textContent, 59);
+});

@@ -69,9 +69,12 @@ test('a slower old forecast cannot overwrite a newer city or mix keys', async ()
   h.requests[3].resolve(response(forecast('New')));
   await newer;
   const before = h.effects();
+  const received = h.run('appState.lastUpdated');
+  assert.ok(Number.isFinite(received.getTime()));
   h.requests[1].resolve(response(forecast('Old')));
   await old;
   assert.deepEqual(h.effects(), before);
+  assert.equal(h.run('appState.lastUpdated'), received);
   assert.equal(h.run('appState.currentWeather.name'), 'New');
   assert.equal(h.run('appState.forecast.city.name'), 'New');
   assert.ok(before.includes('current:New'));
@@ -98,7 +101,7 @@ test('a key change while current conditions are pending skips the old forecast',
 
 test('failed forecast keeps the last complete weather pair', async () => {
   const h = harness();
-  h.run("appState.currentWeather = {name:'Previous'}; appState.forecast = {city:{name:'Previous'}}");
+  h.run("appState.currentWeather = {name:'Previous'}; appState.forecast = {city:{name:'Previous'}}; appState.lastUpdated = new Date(12345)");
   const p = h.run("weatherKey='test-key'; fetchWeather('New')");
   h.requests[0].resolve(response(weather('New')));
   await tick();
@@ -106,6 +109,7 @@ test('failed forecast keeps the last complete weather pair', async () => {
   await p;
   assert.equal(h.run('appState.currentWeather.name'), 'Previous');
   assert.equal(h.run('appState.forecast.city.name'), 'Previous');
+  assert.equal(h.run('appState.lastUpdated.getTime()'), 12345);
   assert.ok(h.effects().some(effect => effect.startsWith('error:')));
   assert.ok(!h.effects().some(effect => effect.startsWith('saved:')));
 });

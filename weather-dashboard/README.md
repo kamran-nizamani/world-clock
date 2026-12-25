@@ -19,7 +19,8 @@ A beautiful, responsive weather dashboard that fetches real-time weather data fr
 - 💨 Wind speed (convertible between m/s, km/h, mph)
 - 🌀 Atmospheric pressure
 - 👁️ Visibility distance
-- 🌅 Sunrise and sunset times
+- 🌅 Sunrise, sunset, and provider calculation times use the city’s supplied UTC offset (UTC fallback); missing timestamps are shown as unavailable.
+- 🕒 Last successful fetch is displayed in UTC and does not change when units are changed.
 - 📅 5-day forecast with sampled temperature ranges
 
 ### Customization Options
