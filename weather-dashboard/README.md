@@ -19,8 +19,9 @@ A beautiful, responsive weather dashboard that fetches real-time weather data fr
 - 💨 Wind speed (convertible between m/s, km/h, mph)
 - 🌀 Atmospheric pressure
 - 👁️ Visibility distance
-- 🌅 Sunrise and sunset times
-- 📅 5-day forecast with high/low temperatures
+- 🌅 Sunrise, sunset, and provider calculation times use the city’s supplied UTC offset (UTC fallback); missing timestamps are shown as unavailable.
+- 🕒 Last successful fetch is displayed in UTC and does not change when units are changed.
+- 📅 5-day forecast with sampled temperature ranges
 
 ### Customization Options
 - **Temperature Unit**: Switch between Celsius and Fahrenheit
@@ -33,7 +34,7 @@ A beautiful, responsive weather dashboard that fetches real-time weather data fr
 ### Option 1: Direct Usage
 1. Download all files to your computer
 2. Open `index.html` in your web browser
-3. Start searching for cities!
+3. Enter your own OpenWeather API key in the form, then search for cities. The key stays in page memory and is cleared on reload. It is only sent to OpenWeather; never commit it to the repository.
 
 ### Option 2: GitHub Pages
 If hosted on GitHub Pages, simply visit your deployed URL.
@@ -51,12 +52,27 @@ npx http-server
 # Open http://localhost:8000
 ```
 
+### Offline regression tests
+
+Run `node --test tests/*.test.cjs` from the repository root
+(Node.js 20+). Tests use mocked network responses, location callbacks, and DOM elements, not
+a real API key, provider account, or location.
+
 ## 📖 How to Use
 
 ### Search for a City
 1. Type a city name in the search box
 2. Click the search button or press Enter
 3. View current weather and forecast
+
+The forecast groups the available three-hour temperature samples by the
+city's supplied UTC offset (UTC if unavailable). Each card displays the
+lowest and highest sampled temperature, not an official daily minimum or
+maximum; the first/last day can be partial, and the icon and description
+represent the first available sample of that day. See the
+[OpenWeather 5-day/3-hour API documentation](https://openweathermap.org/api/forecast5).
+The fixed provider offset is used for the forecast window, not a complete
+time-zone/DST rule set.
 
 ### Use Current Location
 1. Click "Current Location" button
@@ -92,7 +108,7 @@ npx http-server
   ```
   https://api.openweathermap.org/data/2.5/forecast
   ```
-- **Authentication**: Free API key (included)
+- **Authentication**: A personal OpenWeather key is required
 - **Rate Limit**: 60 calls/minute for free tier
 
 ### Key API Features Used
@@ -154,11 +170,11 @@ if (!appState.currentWeather) {
 }
 ```
 
-### Modify API Key
-Replace the API key in `script.js`:
-```javascript
-const API_KEY = 'your-api-key-here';
-```
+### Connect OpenWeather
+
+Enter your own OpenWeather key in the password field and choose **Use key**. The dashboard starts with London unless you have already entered a city. Reload to clear the key. Check that blank input sends no request and that a city loads with a valid key.
+
+This static demo sends the key directly to OpenWeather. Browser tools can see request URLs. Never commit a key or use a shared production credential here. A hosted shared service needs a server-side proxy.
 
 ### Add More Suggestions
 Edit the suggestions array in `handleSearchInput()`:

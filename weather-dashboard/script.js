@@ -3,7 +3,33 @@
 // ============================================
 
 // OpenWeatherMap API Configuration
-const API_KEY = 'e82b5a13de437d18c8a6b953d09b6b2c'; // Free tier API key
+let weatherKey = '';
+let latestWeatherRequest = 0;
+let weatherRequestPending = false;
+
+function setupWeatherAccess() {
+    const form = document.createElement('form');
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.autocomplete = 'off';
+    input.placeholder = 'OpenWeather API key (this page only)';
+    input.setAttribute('aria-label', input.placeholder);
+    input.required = true;
+    const button = document.createElement('button');
+    button.type = 'submit';
+    button.textContent = 'Use key';
+    form.append(input, button);
+    searchInput.parentElement.before(form);
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        const value = input.value.trim();
+        if (!value) return;
+        weatherKey = encodeURIComponent(value);
+        input.value = '';
+        button.textContent = 'Change key';
+        searchCity(searchInput.value.trim() || 'London');
+    });
+}
 const BASE_URL = 'https://api.openweathermap.org';
 
 // ============================================
@@ -71,10 +97,7 @@ function init() {
     loadSettings();
     renderSavedCities();
     
-    // Load default city if no current weather
-    if (!appState.currentWeather) {
-        searchCity('London');
-    }
+    setupWeatherAccess();
 }
 
 // ============================================
@@ -127,101 +150,143 @@ function searchCity(city) {
 }
 
 function handleCurrentLocation() {
-    if (navigator.geolocation) {
-        showLoading();
-        navigator.geolocation.getCurrentPosition(
-            (position) => {
-                const { latitude, longitude } = position.coords;
-                fetchWeatherByCoords(latitude, longitude);
-            },
-            (error) => {
-                hideLoading();
-                showError('Unable to get your location. Please enable location access.');
-            }
-        );
-    } else {
-        showError('Geolocation is not supported by your browser.');
+    if (!weatherKey) return showError('Enter an OpenWeather API key first.');
+    if (!navigator.geolocation) {
+        return showError('Geolocation is not supported by your browser.');
     }
+
+    // Reserve the request before waiting for permission or coordinates, so a
+    // later search (including changing the session key) supersedes this one.
+    const request = beginWeatherRequest();
+    navigator.geolocation.getCurrentPosition(
+        (position) => {
+            if (!isLatestWeatherRequest(request)) return;
+            const { latitude, longitude } = position.coords;
+            fetchWeatherByCoords(latitude, longitude, request);
+        },
+        () => {
+            if (!isLatestWeatherRequest(request)) return;
+            finishWeatherRequest(request);
+            showError('Unable to get your location. Please enable location access.');
+        }
+    );
 }
 
 // ============================================
 // API Functions
 // ============================================
 
-async function fetchWeather(city) {
-    showLoading();
-    try {
-        // Get current weather
-        const weatherResponse = await fetch(
-            `${BASE_URL}/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric`
-        );
-
-        if (!weatherResponse.ok) {
-            throw new Error('City not found');
-        }
-
-        const weatherData = await weatherResponse.json();
-        appState.currentWeather = weatherData;
-
-        // Get forecast data
-        const forecastResponse = await fetch(
-            `${BASE_URL}/data/2.5/forecast?q=${city}&appid=${API_KEY}&units=metric`
-        );
-
-        const forecastData = await forecastResponse.json();
-        appState.forecast = forecastData;
-        appState.lastUpdated = new Date();
-
-        // Save city if not already saved
-        saveCityToList(city);
-
-        // Render UI
-        renderCurrentWeather();
-        renderForecast();
-        hideLoading();
-    } catch (error) {
-        hideLoading();
-        showError(error.message);
+function beginWeatherRequest() {
+    if (!weatherKey) {
+        showError('Enter an OpenWeather API key first.');
+        return null;
     }
+
+    const request = { id: ++latestWeatherRequest, key: weatherKey };
+    weatherRequestPending = true;
+    showLoading();
+    return request;
 }
 
-async function fetchWeatherByCoords(lat, lon) {
-    showLoading();
+function isLatestWeatherRequest(request) {
+    return request.id === latestWeatherRequest;
+}
+
+function finishWeatherRequest(request) {
+    if (!isLatestWeatherRequest(request)) return;
+    weatherRequestPending = false;
+    hideLoading();
+}
+
+async function fetchWeather(city) {
+    const request = beginWeatherRequest();
+    if (!request) return;
+    return fetchWeatherPair(`q=${encodeURIComponent(city)}`, request, city);
+}
+
+async function fetchWeatherByCoords(lat, lon, request = beginWeatherRequest()) {
+    if (!request || !isLatestWeatherRequest(request)) return;
+    return fetchWeatherPair(`lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`, request);
+}
+
+async function fetchWeatherPair(query, request, city) {
+    let errorMessage = 'Unable to fetch current weather. Check the city and API key.';
     try {
-        // Get current weather
-        const weatherResponse = await fetch(
-            `${BASE_URL}/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`
-        );
-
+        const params = `${query}&appid=${request.key}&units=metric`;
+        const weatherResponse = await fetch(`${BASE_URL}/data/2.5/weather?${params}`);
+        if (!isLatestWeatherRequest(request)) return;
+        if (!weatherResponse.ok) throw new Error('Current weather request failed');
         const weatherData = await weatherResponse.json();
-        appState.currentWeather = weatherData;
+        if (!isLatestWeatherRequest(request)) return;
+        if (!weatherData?.main || !weatherData?.wind || !weatherData?.sys ||
+            !weatherData?.weather?.[0]) {
+            throw new Error('Invalid current weather response');
+        }
 
-        // Get forecast data
-        const forecastResponse = await fetch(
-            `${BASE_URL}/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=metric`
-        );
-
+        errorMessage = 'Unable to fetch the forecast. Please try again.';
+        const forecastResponse = await fetch(`${BASE_URL}/data/2.5/forecast?${params}`);
+        if (!isLatestWeatherRequest(request)) return;
+        if (!forecastResponse.ok) throw new Error('Forecast request failed');
         const forecastData = await forecastResponse.json();
+        if (!isLatestWeatherRequest(request)) return;
+        if (!Array.isArray(forecastData?.list) ||
+            forecastData.list.some(item => !item?.main || !item?.weather?.[0] ||
+                !Number.isSafeInteger(item.dt) || !Number.isFinite(item.main.temp))) {
+            throw new Error('Invalid forecast response');
+        }
+
+        // Commit only a complete pair belonging to the latest request.
+        appState.currentWeather = weatherData;
         appState.forecast = forecastData;
         appState.lastUpdated = new Date();
-
-        // Save city if not already saved
-        const cityName = weatherData.name;
-        saveCityToList(cityName);
-
-        // Render UI
+        saveCityToList(city ?? weatherData.name);
         renderCurrentWeather();
         renderForecast();
-        hideLoading();
-    } catch (error) {
-        hideLoading();
-        showError('Unable to fetch weather data.');
+    } catch {
+        // Do not display provider/network exception text, which may contain
+        // request URLs or other details; old requests cannot change the UI.
+        if (isLatestWeatherRequest(request)) showError(errorMessage);
+    } finally {
+        finishWeatherRequest(request);
     }
 }
 
 // ============================================
 // Rendering Functions
 // ============================================
+
+// Treat weather and saved-city values as text, never markup or inline code.
+function weatherElement(tag, className, value) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (value !== undefined) element.textContent = String(value);
+    return element;
+}
+
+function setWeatherIcon(image, icon, size) {
+    // OpenWeather icon identifiers have two digits and a day/night suffix.
+    if (typeof icon === 'string' && /^\d{2}[dn]$/.test(icon)) {
+        image.src = `https://openweathermap.org/img/wn/${icon}@${size}x.png`;
+    } else {
+        image.removeAttribute('src');
+    }
+}
+
+// The provider's timestamps are UTC seconds, not viewer-local clock times.
+// Shift once, then format in UTC to preserve the supplied city offset.
+function formatCityTimestamp(seconds, offset, options) {
+    if (!Number.isSafeInteger(seconds)) return null;
+    const hasOffset = Number.isInteger(offset) && Math.abs(offset) <= 86400;
+    const shift = hasOffset ? offset : 0;
+    const date = new Date((seconds + shift) * 1000);
+    if (!Number.isFinite(date.getTime())) return null;
+    const hours = String(Math.floor(Math.abs(shift) / 3600)).padStart(2, '0');
+    const minutes = String(Math.floor(Math.abs(shift) % 3600 / 60)).padStart(2, '0');
+    const remainingSeconds = Math.abs(shift) % 60;
+    const suffix = remainingSeconds ? ':' + String(remainingSeconds).padStart(2, '0') : '';
+    const zone = shift === 0 ? 'UTC' : `UTC${shift < 0 ? '-' : '+'}${hours}:${minutes}${suffix}`;
+    return `${date.toLocaleString('en-US', { ...options, timeZone: 'UTC' })} (${zone})`;
+}
 
 function renderCurrentWeather() {
     const data = appState.currentWeather;
@@ -250,37 +315,21 @@ function renderCurrentWeather() {
         windUnit = 'mph';
     }
 
-    // Format date and time
-    const date = new Date();
-    const dateString = date.toLocaleDateString('en-US', {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
+    // Show when OpenWeather calculated these conditions, not when we render.
+    const calculated = formatCityTimestamp(data.dt, data.timezone, {
+        weekday: 'long', month: 'long', day: 'numeric',
+        hour: '2-digit', minute: '2-digit', hour12: true
     });
-
-    // Format sunrise and sunset
-    const sunrise = new Date(data.sys.sunrise * 1000).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-    });
-
-    const sunset = new Date(data.sys.sunset * 1000).toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true
-    });
-
-    // Get weather icon
-    const iconUrl = `https://openweathermap.org/img/wn/${data.weather[0].icon}@4x.png`;
+    const dateString = calculated ? `Data calculated: ${calculated}` : 'Data calculation time unavailable';
+    const timeOptions = { hour: '2-digit', minute: '2-digit', hour12: true };
+    const sunrise = formatCityTimestamp(data.sys.sunrise, data.timezone, timeOptions) ?? 'Unavailable';
+    const sunset = formatCityTimestamp(data.sys.sunset, data.timezone, timeOptions) ?? 'Unavailable';
 
     // Update DOM
     document.getElementById('cityName').textContent = `${data.name}, ${data.sys.country}`;
     document.getElementById('currentDate').textContent = dateString;
     document.getElementById('temperature').textContent = Math.round(temp);
-    document.getElementById('weatherIcon').src = iconUrl;
+    setWeatherIcon(document.getElementById('weatherIcon'), data.weather[0].icon, 4);
     document.getElementById('weatherDesc').textContent = data.weather[0].description;
     document.getElementById('feelsLike').textContent = `Feels like ${Math.round(feelsLike)}${tempUnit}`;
     document.getElementById('humidity').textContent = `${data.main.humidity}%`;
@@ -291,13 +340,11 @@ function renderCurrentWeather() {
     document.getElementById('sunset').textContent = sunset;
     document.querySelector('.temp-unit').textContent = tempUnit;
 
-    // Update last updated time
-    const now = new Date();
-    lastUpdatedSpan.textContent = now.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-    });
+    // Record receipt of the complete pair, not settings changes or redraws.
+    lastUpdatedSpan.textContent = appState.lastUpdated?.toLocaleString('en-US', {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+        second: '2-digit', hour12: true, timeZone: 'UTC'
+    }) ?? '--';
 
     // Show current weather section
     currentWeatherSection.classList.remove('hidden');
@@ -312,74 +359,97 @@ function renderForecast() {
         tempUnit = '°F';
     }
 
-    // Group forecast by day (take 1 entry per day)
-    const dailyForecasts = {};
+    // OpenWeather supplies UTC timestamps and the city's offset in seconds.
+    // Use the offset, then UTC formatting, rather than the viewer's timezone.
+    const offset = data.city?.timezone;
+    const hasOffset = Number.isInteger(offset) && Math.abs(offset) <= 86400;
+    const timezone = hasOffset ? offset : 0;
+    document.getElementById('forecastBasis').textContent =
+        'Range of available 3-hour temperatures; partial days possible. ' +
+        (hasOffset ? 'Dates use the city’s supplied UTC offset.' : 'City offset unavailable; dates use UTC.') +
+        ' Icon and description show the first sample of each day.';
 
-    data.list.forEach(item => {
-        const date = new Date(item.dt * 1000);
-        const day = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-
-        if (!dailyForecasts[day]) {
-            dailyForecasts[day] = item;
+    const dailyForecasts = new Map();
+    for (const item of data.list) {
+        const day = Math.floor((item.dt + timezone) / 86400);
+        const existing = dailyForecasts.get(day);
+        const temp = item.main.temp;
+        // temp_min/temp_max describe instantaneous spatial variation, not
+        // daily highs and lows. Aggregate the actual forecast temperatures.
+        if (existing) {
+            existing.max = Math.max(existing.max, temp);
+            existing.min = Math.min(existing.min, temp);
+            if (item.dt < existing.first.dt) existing.first = item;
+        } else {
+            dailyForecasts.set(day, { min: temp, max: temp, first: item });
         }
+    }
+
+    // Render at most five dates in chronological order.
+    const cards = [...dailyForecasts.entries()].sort((a, b) => a[0] - b[0])
+        .slice(0, 5).map(([day, summary]) => {
+        const date = new Date(day * 86400000).toLocaleDateString('en-US', {
+            weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC'
+        });
+        const item = summary.first;
+        let tempMax = summary.max;
+        let tempMin = summary.min;
+
+        if (settings.tempUnit === 'fahrenheit') {
+            tempMax = Math.round((tempMax * 9/5) + 32);
+            tempMin = Math.round((tempMin * 9/5) + 32);
+        }
+
+        const card = weatherElement('div', 'forecast-card');
+        const icon = weatherElement('div', 'forecast-icon');
+        const image = document.createElement('img');
+        image.alt = 'Weather icon';
+        setWeatherIcon(image, item.weather[0].icon, 2);
+        icon.append(image);
+        const temps = weatherElement('div', 'forecast-temps');
+        temps.append(
+            weatherElement('span', 'forecast-max', `${tempMax}${tempUnit}`),
+            weatherElement('span', 'forecast-min', `${tempMin}${tempUnit}`)
+        );
+        card.append(
+            weatherElement('div', 'forecast-day', date),
+            icon,
+            temps,
+            weatherElement('div', 'forecast-desc', item.weather[0].description)
+        );
+        return card;
     });
-
-    // Render forecast cards
-    forecastContainer.innerHTML = Object.entries(dailyForecasts)
-        .slice(0, 5)
-        .map(([day, item]) => {
-            let temp = item.main.temp;
-            let tempMax = item.main.temp_max;
-            let tempMin = item.main.temp_min;
-
-            if (settings.tempUnit === 'fahrenheit') {
-                temp = Math.round((temp * 9/5) + 32);
-                tempMax = Math.round((tempMax * 9/5) + 32);
-                tempMin = Math.round((tempMin * 9/5) + 32);
-            }
-
-            const iconUrl = `https://openweathermap.org/img/wn/${item.weather[0].icon}@2x.png`;
-
-            return `
-                <div class="forecast-card">
-                    <div class="forecast-day">${day}</div>
-                    <div class="forecast-icon">
-                        <img src="${iconUrl}" alt="Weather icon">
-                    </div>
-                    <div class="forecast-temps">
-                        <span class="forecast-max">${tempMax}${tempUnit}</span>
-                        <span class="forecast-min">${tempMin}${tempUnit}</span>
-                    </div>
-                    <div class="forecast-desc">${item.weather[0].description}</div>
-                </div>
-            `;
-        })
-        .join('');
+    forecastContainer.replaceChildren(...cards);
 
     forecastSection.classList.remove('hidden');
 }
 
 function renderSavedCities() {
     const cities = appState.savedCities;
+    emptySavedCities.style.display = cities.length === 0 ? 'block' : 'none';
 
-    if (cities.length === 0) {
-        savedCitiesContainer.innerHTML = '';
-        emptySavedCities.style.display = 'block';
-        return;
-    }
+    const cards = cities.map(city => {
+        const card = weatherElement('div', 'city-card');
+        card.addEventListener('click', () => searchCity(city.name));
 
-    emptySavedCities.style.display = 'none';
+        const remove = weatherElement('button', 'city-remove');
+        remove.type = 'button';
+        remove.setAttribute('aria-label', `Remove ${city.name}`);
+        remove.append(weatherElement('i', 'fas fa-times'));
+        remove.addEventListener('click', event => {
+            event.stopPropagation();
+            removeCity(city.name);
+        });
 
-    savedCitiesContainer.innerHTML = cities.map(city => `
-        <div class="city-card" onclick="searchCity('${city.name}')">
-            <button class="city-remove" onclick="event.stopPropagation(); removeCity('${city.name}')">
-                <i class="fas fa-times"></i>
-            </button>
-            <div class="city-name">${city.name}</div>
-            <div class="city-temp">${city.temp}°</div>
-            <div class="city-weather">${city.weather}</div>
-        </div>
-    `).join('');
+        card.append(
+            remove,
+            weatherElement('div', 'city-name', city.name),
+            weatherElement('div', 'city-temp', `${city.temp}°`),
+            weatherElement('div', 'city-weather', city.weather)
+        );
+        return card;
+    });
+    savedCitiesContainer.replaceChildren(...cards);
 }
 
 function saveCityToList(cityName) {
@@ -467,7 +537,8 @@ function setupAutoRefresh() {
     const refreshMinutes = parseInt(appState.settings.autoRefresh);
     if (refreshMinutes > 0) {
         appState.autoRefreshInterval = setInterval(() => {
-            if (appState.currentWeather) {
+            // A background refresh must not supersede a pending user search.
+            if (appState.currentWeather && !weatherRequestPending) {
                 fetchWeather(appState.currentWeather.name);
             }
         }, refreshMinutes * 60 * 1000);
