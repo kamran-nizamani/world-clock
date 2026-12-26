@@ -7,7 +7,11 @@ const path = require('node:path');
 const script = fs.readFileSync(path.join(__dirname, '../script.js'), 'utf8');
 const defaults = ['America/New_York', 'Europe/London', 'Asia/Tokyo'];
 
-function load(raw = null, { readError = false, writeError = false } = {}) {
+function load(raw = null, { readError = false, writeError = false, instant = '2026-01-15T12:00:00Z' } = {}) {
+    let now = new Date(instant).valueOf();
+    class FixedDate extends Date {
+        constructor(...args) { super(...(args.length ? args : [now])); }
+    }
     const elements = new Map();
     const writes = [];
     let init;
@@ -33,13 +37,17 @@ function load(raw = null, { readError = false, writeError = false } = {}) {
             return elements.get(id);
         },
         createElement: element,
-        querySelector() { return null; },
+        querySelector(selector) {
+            if (!selector.startsWith('.offset-display')) return null;
+            if (!elements.has(selector)) elements.set(selector, element());
+            return elements.get(selector);
+        },
         addEventListener(event, handler) {
             if (event === 'DOMContentLoaded') init = handler;
         }
     };
     const context = vm.createContext({
-        document, window: { addEventListener() {} },
+        document, Date: FixedDate, window: { addEventListener() {} },
         localStorage: {
             getItem() {
                 if (readError) throw new Error('Storage denied');
@@ -55,6 +63,8 @@ function load(raw = null, { readError = false, writeError = false } = {}) {
     vm.runInContext(script, context);
     init();
     return {
+        setNow: timestamp => { now = new Date(timestamp).valueOf(); },
+        offset: timezone => document.querySelector(`.offset-display[data-timezone="${timezone}"]`).textContent,
         selected: () => JSON.parse(vm.runInContext('JSON.stringify(selectedTimezones)', context)),
         run: source => vm.runInContext(source, context),
         grid: document.getElementById('clocksGrid'), status: document.getElementById('storageStatus'), element: id => document.getElementById(id), writes
@@ -117,4 +127,18 @@ test('Add opens the timezone browser without requiring a search', () => {
         assert.equal(modal.classList.contains('hidden'), false);
     }
     assert.doesNotMatch(markup, /\bdisabled\b/);
+});
+
+test('clock shows the actual seasonal and fractional UTC offsets', () => {
+    const app = load(JSON.stringify(['America/New_York', 'Europe/London', 'Asia/Kolkata']));
+    assert.match(app.grid.innerHTML, /UTC-5</);
+    assert.match(app.grid.innerHTML, /UTC\+5:30</);
+    assert.equal(app.offset('America/New_York'), 'UTC-5');
+    assert.equal(app.offset('Europe/London'), 'UTC+0');
+    assert.equal(app.offset('Asia/Kolkata'), 'UTC+5:30');
+    app.setNow('2026-07-15T12:00:00Z');
+    app.run('updateClocks()');
+    assert.equal(app.offset('America/New_York'), 'UTC-4');
+    assert.equal(app.offset('Europe/London'), 'UTC+1');
+    assert.equal(app.offset('Asia/Kolkata'), 'UTC+5:30');
 });

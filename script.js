@@ -5,52 +5,52 @@
 // All timezones
 const ALL_TIMEZONES = [
     // Americas
-    { name: 'New York', timezone: 'America/New_York', region: 'Americas', offset: 'UTC-5/-4' },
-    { name: 'Los Angeles', timezone: 'America/Los_Angeles', region: 'Americas', offset: 'UTC-8/-7' },
-    { name: 'Chicago', timezone: 'America/Chicago', region: 'Americas', offset: 'UTC-6/-5' },
-    { name: 'Denver', timezone: 'America/Denver', region: 'Americas', offset: 'UTC-7/-6' },
-    { name: 'Anchorage', timezone: 'America/Anchorage', region: 'Americas', offset: 'UTC-9/-8' },
-    { name: 'Honolulu', timezone: 'Pacific/Honolulu', region: 'Americas', offset: 'UTC-10' },
-    { name: 'Toronto', timezone: 'America/Toronto', region: 'Americas', offset: 'UTC-5/-4' },
-    { name: 'Mexico City', timezone: 'America/Mexico_City', region: 'Americas', offset: 'UTC-6/-5' },
-    { name: 'São Paulo', timezone: 'America/Sao_Paulo', region: 'Americas', offset: 'UTC-3/-2' },
-    { name: 'Buenos Aires', timezone: 'America/Argentina/Buenos_Aires', region: 'Americas', offset: 'UTC-3' },
+    { name: 'New York', timezone: 'America/New_York', region: 'Americas' },
+    { name: 'Los Angeles', timezone: 'America/Los_Angeles', region: 'Americas' },
+    { name: 'Chicago', timezone: 'America/Chicago', region: 'Americas' },
+    { name: 'Denver', timezone: 'America/Denver', region: 'Americas' },
+    { name: 'Anchorage', timezone: 'America/Anchorage', region: 'Americas' },
+    { name: 'Honolulu', timezone: 'Pacific/Honolulu', region: 'Americas' },
+    { name: 'Toronto', timezone: 'America/Toronto', region: 'Americas' },
+    { name: 'Mexico City', timezone: 'America/Mexico_City', region: 'Americas' },
+    { name: 'São Paulo', timezone: 'America/Sao_Paulo', region: 'Americas' },
+    { name: 'Buenos Aires', timezone: 'America/Argentina/Buenos_Aires', region: 'Americas' },
 
     // Europe
-    { name: 'London', timezone: 'Europe/London', region: 'Europe', offset: 'UTC+0/+1' },
-    { name: 'Paris', timezone: 'Europe/Paris', region: 'Europe', offset: 'UTC+1/+2' },
-    { name: 'Berlin', timezone: 'Europe/Berlin', region: 'Europe', offset: 'UTC+1/+2' },
-    { name: 'Madrid', timezone: 'Europe/Madrid', region: 'Europe', offset: 'UTC+1/+2' },
-    { name: 'Rome', timezone: 'Europe/Rome', region: 'Europe', offset: 'UTC+1/+2' },
-    { name: 'Amsterdam', timezone: 'Europe/Amsterdam', region: 'Europe', offset: 'UTC+1/+2' },
-    { name: 'Moscow', timezone: 'Europe/Moscow', region: 'Europe', offset: 'UTC+3' },
-    { name: 'Istanbul', timezone: 'Europe/Istanbul', region: 'Europe', offset: 'UTC+3' },
-    { name: 'Dublin', timezone: 'Europe/Dublin', region: 'Europe', offset: 'UTC+0/+1' },
-    { name: 'Athens', timezone: 'Europe/Athens', region: 'Europe', offset: 'UTC+2/+3' },
+    { name: 'London', timezone: 'Europe/London', region: 'Europe' },
+    { name: 'Paris', timezone: 'Europe/Paris', region: 'Europe' },
+    { name: 'Berlin', timezone: 'Europe/Berlin', region: 'Europe' },
+    { name: 'Madrid', timezone: 'Europe/Madrid', region: 'Europe' },
+    { name: 'Rome', timezone: 'Europe/Rome', region: 'Europe' },
+    { name: 'Amsterdam', timezone: 'Europe/Amsterdam', region: 'Europe' },
+    { name: 'Moscow', timezone: 'Europe/Moscow', region: 'Europe' },
+    { name: 'Istanbul', timezone: 'Europe/Istanbul', region: 'Europe' },
+    { name: 'Dublin', timezone: 'Europe/Dublin', region: 'Europe' },
+    { name: 'Athens', timezone: 'Europe/Athens', region: 'Europe' },
 
     // Asia
-    { name: 'Dubai', timezone: 'Asia/Dubai', region: 'Asia', offset: 'UTC+4' },
-    { name: 'Bangalore', timezone: 'Asia/Kolkata', region: 'Asia', offset: 'UTC+5:30' },
-    { name: 'Bangkok', timezone: 'Asia/Bangkok', region: 'Asia', offset: 'UTC+7' },
-    { name: 'Singapore', timezone: 'Asia/Singapore', region: 'Asia', offset: 'UTC+8' },
-    { name: 'Hong Kong', timezone: 'Asia/Hong_Kong', region: 'Asia', offset: 'UTC+8' },
-    { name: 'Shanghai', timezone: 'Asia/Shanghai', region: 'Asia', offset: 'UTC+8' },
-    { name: 'Tokyo', timezone: 'Asia/Tokyo', region: 'Asia', offset: 'UTC+9' },
-    { name: 'Seoul', timezone: 'Asia/Seoul', region: 'Asia', offset: 'UTC+9' },
-    { name: 'Jakarta', timezone: 'Asia/Jakarta', region: 'Asia', offset: 'UTC+7' },
-    { name: 'Manila', timezone: 'Asia/Manila', region: 'Asia', offset: 'UTC+8' },
+    { name: 'Dubai', timezone: 'Asia/Dubai', region: 'Asia' },
+    { name: 'Bangalore', timezone: 'Asia/Kolkata', region: 'Asia' },
+    { name: 'Bangkok', timezone: 'Asia/Bangkok', region: 'Asia' },
+    { name: 'Singapore', timezone: 'Asia/Singapore', region: 'Asia' },
+    { name: 'Hong Kong', timezone: 'Asia/Hong_Kong', region: 'Asia' },
+    { name: 'Shanghai', timezone: 'Asia/Shanghai', region: 'Asia' },
+    { name: 'Tokyo', timezone: 'Asia/Tokyo', region: 'Asia' },
+    { name: 'Seoul', timezone: 'Asia/Seoul', region: 'Asia' },
+    { name: 'Jakarta', timezone: 'Asia/Jakarta', region: 'Asia' },
+    { name: 'Manila', timezone: 'Asia/Manila', region: 'Asia' },
 
     // Australia & Pacific
-    { name: 'Sydney', timezone: 'Australia/Sydney', region: 'Pacific', offset: 'UTC+10/+11' },
-    { name: 'Melbourne', timezone: 'Australia/Melbourne', region: 'Pacific', offset: 'UTC+10/+11' },
-    { name: 'Auckland', timezone: 'Pacific/Auckland', region: 'Pacific', offset: 'UTC+12/+13' },
-    { name: 'Fiji', timezone: 'Pacific/Fiji', region: 'Pacific', offset: 'UTC+12/+13' },
+    { name: 'Sydney', timezone: 'Australia/Sydney', region: 'Pacific' },
+    { name: 'Melbourne', timezone: 'Australia/Melbourne', region: 'Pacific' },
+    { name: 'Auckland', timezone: 'Pacific/Auckland', region: 'Pacific' },
+    { name: 'Fiji', timezone: 'Pacific/Fiji', region: 'Pacific' },
 
     // Africa
-    { name: 'Cairo', timezone: 'Africa/Cairo', region: 'Africa', offset: 'UTC+2' },
-    { name: 'Johannesburg', timezone: 'Africa/Johannesburg', region: 'Africa', offset: 'UTC+2' },
-    { name: 'Lagos', timezone: 'Africa/Lagos', region: 'Africa', offset: 'UTC+1' },
-    { name: 'Nairobi', timezone: 'Africa/Nairobi', region: 'Africa', offset: 'UTC+3' },
+    { name: 'Cairo', timezone: 'Africa/Cairo', region: 'Africa' },
+    { name: 'Johannesburg', timezone: 'Africa/Johannesburg', region: 'Africa' },
+    { name: 'Lagos', timezone: 'Africa/Lagos', region: 'Africa' },
+    { name: 'Nairobi', timezone: 'Africa/Nairobi', region: 'Africa' },
 ];
 
 // Default timezones to display on first load
@@ -171,7 +171,7 @@ function populateTimezoneList() {
 
             item.innerHTML = `
                 <div style="font-weight: 600; color: var(--text-primary);">${tz.name}</div>
-                <div style="font-size: 0.75rem; color: var(--text-secondary);">${tz.timezone} (${tz.offset})</div>
+                <div style="font-size: 0.75rem; color: var(--text-secondary);">${tz.timezone} (${formatUTCOffset(tz.timezone, new Date())})</div>
             `;
 
             item.addEventListener('click', () => toggleTimezone(tz.timezone, item));
@@ -298,18 +298,6 @@ function renderClocks() {
     clocksGrid.innerHTML = selectedTimezones.map(timezone => {
         const tzInfo = ALL_TIMEZONES.find(tz => tz.timezone === timezone);
         const now = new Date();
-        const formatter = new Intl.DateTimeFormat('en-US', {
-            timeZone: timezone,
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: true,
-            weekday: 'short',
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric'
-        });
-
         return `
             <div class="clock-card" data-timezone="${timezone}">
                 <div class="clock-header">
@@ -339,7 +327,7 @@ function renderClocks() {
                     </div>
                     <div class="detail-item">
                         <div class="detail-label">UTC Offset</div>
-                        <div class="detail-value">${tzInfo.offset}</div>
+                        <div class="detail-value offset-display" data-timezone="${timezone}">${formatUTCOffset(timezone, now)}</div>
                     </div>
                     <div class="detail-item">
                         <div class="detail-label">Region</div>
@@ -414,6 +402,26 @@ function updateClocks() {
     });
 }
 
+const offsetFormatters = new Map();
+
+function formatUTCOffset(timezone, now) {
+    try {
+        if (!offsetFormatters.has(timezone)) {
+            offsetFormatters.set(timezone, new Intl.DateTimeFormat('en-US', {
+                timeZone: timezone,
+                timeZoneName: 'shortOffset'
+            }));
+        }
+        const name = offsetFormatters.get(timezone).formatToParts(now)
+            .find(part => part.type === 'timeZoneName')?.value;
+        if (name === 'GMT') return 'UTC+0';
+        if (/^GMT[+-]\d{1,2}(:\d{2})?$/.test(name)) return name.replace('GMT', 'UTC');
+    } catch {
+        // An older runtime may lack shortOffset; don't show an invented offset.
+    }
+    return 'Unavailable';
+}
+
 function updateClock(timezone) {
     const now = new Date();
 
@@ -477,6 +485,8 @@ function updateClock(timezone) {
 
     if (dateDisplay) dateDisplay.textContent = dateFormatter.format(now);
     if (dayDisplay) dayDisplay.textContent = dayFormatter.format(now);
+    const offsetDisplay = document.querySelector(`.offset-display[data-timezone="${timezone}"]`);
+    if (offsetDisplay) offsetDisplay.textContent = formatUTCOffset(timezone, now);
 }
 
 // ============================================
