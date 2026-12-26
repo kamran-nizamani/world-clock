@@ -55,7 +55,7 @@ npx http-server
 ### Copying Time
 - Click the **"📋 Copy Time"** button on any clock card
 - The current time and date are copied to your clipboard
-- Button provides visual feedback when copied
+- Button reports success only after clipboard access succeeds. If clipboard access is unavailable or denied, it shows a failure message; select the displayed time and date to copy them manually.
 
 ### Reset to Default
 - Click **"Reset to Default"** to return to New York, London, and Tokyo

@@ -365,24 +365,31 @@ function renderClocks() {
     updateClocks();
 }
 
-function copyTimeToClipboard(e) {
-    const timezone = e.target.dataset.timezone;
+async function copyTimeToClipboard(e) {
+    const btn = e.currentTarget;
+    const timezone = btn.dataset.timezone;
     const timeElement = document.querySelector(`.digital-clock[data-timezone="${timezone}"]`);
     const dateElement = document.querySelector(`.date-display[data-timezone="${timezone}"]`);
-    
-    const text = `${timeElement.textContent} - ${dateElement.textContent}`;
-    
-    navigator.clipboard.writeText(text).then(() => {
-        const btn = e.target;
-        const originalText = btn.textContent;
+    const originalText = btn.textContent;
+    btn.disabled = true;
+    try {
+        if (!navigator.clipboard?.writeText || !timeElement || !dateElement) {
+            btn.textContent = 'Copy unavailable';
+            return;
+        }
+        await navigator.clipboard.writeText(`${timeElement.textContent} - ${dateElement.textContent}`);
         btn.textContent = '✓ Copied!';
         btn.classList.add('copied');
-        
+    } catch {
+        btn.textContent = 'Copy failed';
+    } finally {
+        // Do not let a second click capture an intermediate feedback label.
         setTimeout(() => {
             btn.textContent = originalText;
             btn.classList.remove('copied');
+            btn.disabled = false;
         }, 2000);
-    });
+    }
 }
 
 // ============================================
