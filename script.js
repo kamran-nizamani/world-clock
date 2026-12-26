@@ -64,7 +64,26 @@ const DEFAULT_TIMEZONES = [
 // State Management
 // ============================================
 
-let selectedTimezones = JSON.parse(localStorage.getItem('selectedTimezones')) || DEFAULT_TIMEZONES;
+let storageWarning = '';
+let selectedTimezones = loadSelection();
+
+function loadSelection() {
+    try {
+        const raw = localStorage.getItem('selectedTimezones');
+        if (raw === null) return [...DEFAULT_TIMEZONES];
+        const saved = JSON.parse(raw);
+        if (!Array.isArray(saved)) throw new Error('Invalid selection');
+        const known = new Set(ALL_TIMEZONES.map(tz => tz.timezone));
+        const valid = [...new Set(saved.filter(tz => known.has(tz)))];
+        if (valid.length !== saved.length) {
+            storageWarning = 'Some saved timezones were invalid or duplicated.';
+        }
+        return saved.length && !valid.length ? [...DEFAULT_TIMEZONES] : valid;
+    } catch {
+        storageWarning = 'Saved timezones could not be loaded. Showing defaults.';
+        return [...DEFAULT_TIMEZONES];
+    }
+}
 let updateInterval = null;
 
 // ============================================
@@ -81,6 +100,7 @@ const closeModalBtn = document.getElementById('closeModal');
 const modalSearch = document.getElementById('modalSearch');
 const timezoneList = document.getElementById('timezoneList');
 const searchResults = document.getElementById('searchResults');
+const storageStatus = document.getElementById('storageStatus');
 
 // ============================================
 // Event Listeners
@@ -99,6 +119,7 @@ modalSearch.addEventListener('input', handleModalSearch);
 // ============================================
 
 function init() {
+    showStorageStatus();
     populateTimezoneList();
     renderClocks();
     startClock();
@@ -252,7 +273,7 @@ function updateAddButtonState() {
 }
 
 function resetToDefault() {
-    selectedTimezones = DEFAULT_TIMEZONES;
+    selectedTimezones = [...DEFAULT_TIMEZONES];
     saveSelection();
     renderClocks();
     searchInput.value = '';
@@ -260,7 +281,18 @@ function resetToDefault() {
 }
 
 function saveSelection() {
-    localStorage.setItem('selectedTimezones', JSON.stringify(selectedTimezones));
+    try {
+        localStorage.setItem('selectedTimezones', JSON.stringify(selectedTimezones));
+        storageWarning = '';
+    } catch {
+        storageWarning = 'Timezones could not be saved. Changes apply in this tab only.';
+    }
+    showStorageStatus();
+}
+
+function showStorageStatus() {
+    storageStatus.textContent = storageWarning;
+    storageStatus.hidden = !storageWarning;
 }
 
 // ============================================

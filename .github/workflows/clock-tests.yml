@@ -1,0 +1,17 @@
+name: Clock selection tests
+on:
+  pull_request:
+  push:
+    branches: [main, fix/clock-selection-recovery]
+permissions:
+  contents: read
+jobs:
+  clock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check script.js
+      - run: node --test tests/clock-selection.test.cjs
