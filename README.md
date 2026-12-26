@@ -77,7 +77,7 @@ npx http-server
 ### Time Details
 - Full date display (Month, Day, Year)
 - Day of the week
-- UTC offset information
+- Current UTC offset from the browser’s timezone data, updated with the clock (including daylight saving and fractional-hour offsets)
 - Geographic region
 
 ### Persistent Storage
