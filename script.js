@@ -123,7 +123,6 @@ function init() {
     populateTimezoneList();
     renderClocks();
     startClock();
-    updateAddButtonState();
 }
 
 // ============================================
@@ -213,7 +212,6 @@ function toggleTimezone(timezone, element) {
 
     saveSelection();
     renderClocks();
-    updateAddButtonState();
 }
 
 function handleSearchInput(e) {
@@ -221,7 +219,6 @@ function handleSearchInput(e) {
     
     if (query.length === 0) {
         searchResults.classList.remove('active');
-        updateAddButtonState();
         return;
     }
 
@@ -233,7 +230,6 @@ function handleSearchInput(e) {
     if (filtered.length === 0) {
         searchResults.innerHTML = '<div class="search-result-item">No results found</div>';
         searchResults.classList.add('active');
-        addBtn.disabled = true;
         return;
     }
 
@@ -255,21 +251,12 @@ function handleSearchInput(e) {
                 selectedTimezones.push(timezone);
                 saveSelection();
                 renderClocks();
-                updateAddButtonState();
             }
 
             searchInput.value = '';
             searchResults.classList.remove('active');
-            updateAddButtonState();
         });
     });
-
-    addBtn.disabled = false;
-}
-
-function updateAddButtonState() {
-    const query = searchInput.value.toLowerCase();
-    addBtn.disabled = query.length === 0;
 }
 
 function resetToDefault() {
@@ -384,7 +371,6 @@ function renderClocks() {
             selectedTimezones = selectedTimezones.filter(tz => tz !== timezone);
             saveSelection();
             renderClocks();
-            updateAddButtonState();
         });
     });
 
