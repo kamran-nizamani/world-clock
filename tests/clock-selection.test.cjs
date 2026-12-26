@@ -7,13 +7,14 @@ const path = require('node:path');
 const script = fs.readFileSync(path.join(__dirname, '../script.js'), 'utf8');
 const defaults = ['America/New_York', 'Europe/London', 'Asia/Tokyo'];
 
-function load(raw = null, { readError = false, writeError = false, instant = '2026-01-15T12:00:00Z' } = {}) {
+function load(raw = null, { readError = false, writeError = false, clipboard, instant = '2026-01-15T12:00:00Z' } = {}) {
     let now = new Date(instant).valueOf();
     class FixedDate extends Date {
         constructor(...args) { super(...(args.length ? args : [now])); }
     }
     const elements = new Map();
     const writes = [];
+    const timeouts = [];
     let init;
     function element() {
         const handlers = new Map();
@@ -38,7 +39,7 @@ function load(raw = null, { readError = false, writeError = false, instant = '20
         },
         createElement: element,
         querySelector(selector) {
-            if (!selector.startsWith('.offset-display')) return null;
+            if (!/^(?:\.offset-display|\.digital-clock|\.date-display)/.test(selector)) return null;
             if (!elements.has(selector)) elements.set(selector, element());
             return elements.get(selector);
         },
@@ -47,7 +48,7 @@ function load(raw = null, { readError = false, writeError = false, instant = '20
         }
     };
     const context = vm.createContext({
-        document, Date: FixedDate, window: { addEventListener() {} },
+        document, Date: FixedDate, navigator: { clipboard }, window: { addEventListener() {} },
         localStorage: {
             getItem() {
                 if (readError) throw new Error('Storage denied');
@@ -58,11 +59,20 @@ function load(raw = null, { readError = false, writeError = false, instant = '20
                 writes.push([key, value]);
             }
         },
-        setInterval() { return 1; }, clearInterval() {}, console,
+        setInterval() { return 1; }, clearInterval() {}, setTimeout(callback) { timeouts.push(callback); return 2; }, clearTimeout() {}, console,
     });
     vm.runInContext(script, context);
     init();
     return {
+        copy: async () => {
+            const btn = element();
+            btn.dataset.timezone = 'Asia/Tokyo';
+            btn.textContent = 'Copy Time';
+            context.copyTestButton = btn;
+            await vm.runInContext('copyTimeToClipboard({target: copyTestButton, currentTarget: copyTestButton})', context);
+            return btn;
+        },
+        finishFeedback: () => timeouts.splice(0).forEach(callback => callback()),
         setNow: timestamp => { now = new Date(timestamp).valueOf(); },
         offset: timezone => document.querySelector(`.offset-display[data-timezone="${timezone}"]`).textContent,
         selected: () => JSON.parse(vm.runInContext('JSON.stringify(selectedTimezones)', context)),
@@ -141,4 +151,30 @@ test('clock shows the actual seasonal and fractional UTC offsets', () => {
     assert.equal(app.offset('America/New_York'), 'UTC-4');
     assert.equal(app.offset('Europe/London'), 'UTC+1');
     assert.equal(app.offset('Asia/Kolkata'), 'UTC+5:30');
+});
+
+test('clipboard unavailable or denied never claims success; approved copy writes the time', async () => {
+    const unavailable = load('["Asia/Tokyo"]');
+    const blockedButton = await unavailable.copy();
+    assert.equal(blockedButton.textContent, 'Copy unavailable');
+    assert.equal(blockedButton.classList.contains('copied'), false);
+
+    const denied = load('["Asia/Tokyo"]', {clipboard: {writeText: async () => {
+        throw new Error('Permission denied');
+    }}});
+    const deniedButton = await denied.copy();
+    assert.equal(deniedButton.textContent, 'Copy failed');
+    assert.equal(deniedButton.classList.contains('copied'), false);
+
+    const writes = [];
+    const allowed = load('["Asia/Tokyo"]', {clipboard: {writeText: async text => writes.push(text)}});
+    const copiedButton = await allowed.copy();
+    assert.deepEqual(writes, ['21:00:00 - Jan 15, 2026']);
+    assert.equal(copiedButton.textContent, '✓ Copied!');
+    assert.equal(copiedButton.classList.contains('copied'), true);
+    assert.equal(copiedButton.disabled, true);
+    allowed.finishFeedback();
+    assert.equal(copiedButton.textContent, 'Copy Time');
+    assert.equal(copiedButton.disabled, false);
+    assert.equal(copiedButton.classList.contains('copied'), false);
 });
