@@ -7,7 +7,7 @@ A beautiful, responsive digital clock application that displays the current time
 - **Digital & Analog Clocks**: Real-time display of time in both digital and analog formats
 - **34+ Timezones**: Support for major cities worldwide across all continents
 - **Search & Add**: Quickly search and add any timezone with an intuitive search interface
-- **Persistent Storage**: Your selected timezones are saved in browser's local storage
+- **Persistent Storage**: Your selected timezones are saved in browser's local storage when available. Invalid saved data is recovered without rewriting until you change a selection; if saving fails, the current tab still works and shows a warning.
 - **Copy to Clipboard**: Easily copy the current time with one click
 - **Responsive Design**: Works perfectly on desktop, tablet, and mobile devices
 - **Beautiful UI**: Dark theme with smooth animations and gradient effects
