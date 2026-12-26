@@ -26,7 +26,7 @@ A beautiful, responsive weather dashboard that fetches real-time weather data fr
 ### Customization Options
 - **Temperature Unit**: Switch between Celsius and Fahrenheit
 - **Wind Speed Unit**: Choose between m/s, km/h, or mph
-- **Auto-Refresh**: Set automatic weather updates (5, 10, or 30 minutes)
+- **Auto-Refresh**: Set automatic weather updates (5, 10, or 30 minutes). The saved rate is restored on reload; refreshes reuse the last successful city query or coordinates for this page session.
 - **Theme**: Beautiful dark theme optimized for readability
 
 ## 🚀 Quick Start
@@ -206,7 +206,7 @@ Edit CSS variables in `styles.css`:
 
 - No personal data is stored on servers
 - All data stored locally in browser
-- Geolocation only used when explicitly requested
+- Geolocation only requested when explicitly selected. Enabled auto-refresh reuses the last successful coordinates from page memory; the query is not persisted.
 - API requests are anonymous
 - HTTPS recommended for deployment
 
@@ -216,7 +216,7 @@ Edit CSS variables in `styles.css`:
 - No historical data available
 - Limited to 5-day forecast
 - Search suggestions are hardcoded (not API-powered)
-- Auto-refresh stops when browser tab is inactive
+- Browsers may throttle auto-refresh timers in inactive tabs.
 
 ## 🚀 Future Enhancements
 

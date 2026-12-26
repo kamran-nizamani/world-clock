@@ -46,6 +46,7 @@ let appState = {
         autoRefresh: 'off'
     },
     lastUpdated: null,
+    lastWeatherQuery: null,
     autoRefreshInterval: null
 };
 
@@ -98,6 +99,7 @@ function init() {
     renderSavedCities();
     
     setupWeatherAccess();
+    setupAutoRefresh();
 }
 
 // ============================================
@@ -239,6 +241,9 @@ async function fetchWeatherPair(query, request, city) {
         appState.currentWeather = weatherData;
         appState.forecast = forecastData;
         appState.lastUpdated = new Date();
+        // Keep the successful query in memory only, never the provider key or
+        // coordinate query in localStorage. Do not reverse-resolve a city name.
+        appState.lastWeatherQuery = { query, city };
         saveCityToList(city ?? weatherData.name);
         renderCurrentWeather();
         renderForecast();
@@ -532,14 +537,17 @@ function setupAutoRefresh() {
     // Clear existing interval
     if (appState.autoRefreshInterval) {
         clearInterval(appState.autoRefreshInterval);
+        appState.autoRefreshInterval = null;
     }
 
     const refreshMinutes = parseInt(appState.settings.autoRefresh);
     if (refreshMinutes > 0) {
         appState.autoRefreshInterval = setInterval(() => {
             // A background refresh must not supersede a pending user search.
-            if (appState.currentWeather && !weatherRequestPending) {
-                fetchWeather(appState.currentWeather.name);
+            if (weatherKey && appState.lastWeatherQuery && !weatherRequestPending) {
+                const { query, city } = appState.lastWeatherQuery;
+                const request = beginWeatherRequest();
+                fetchWeatherPair(query, request, city);
             }
         }, refreshMinutes * 60 * 1000);
     }

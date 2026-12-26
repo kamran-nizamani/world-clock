@@ -191,3 +191,49 @@ test('invalid forecast sample does not replace the previous complete pair', asyn
     assert.ok(!h.effects().some(effect => effect.startsWith('saved:')));
   }
 });
+
+test('auto-refresh preserves the exact confirmed city search, including country', async () => {
+  const h = harness();
+  h.run("weatherKey='test-key'; appState.settings.autoRefresh='5'; setupAutoRefresh()");
+  const p = h.run("fetchWeather('Springfield,US')");
+  h.requests[0].resolve(response(weather('Springfield')));
+  await tick();
+  h.requests[1].resolve(response(forecast('Springfield')));
+  await p;
+  h.listeners.refresh();
+  assert.match(h.requests[2].url, /q=Springfield%2CUS&/);
+  h.requests[2].resolve(response(weather('Springfield')));
+  await tick();
+  assert.match(h.requests[3].url, /q=Springfield%2CUS&/);
+  h.requests[3].resolve(response(forecast('Springfield')));
+  await tick();
+  assert.ok(h.effects().includes('saved:Springfield,US'));
+});
+
+test('auto-refresh preserves selected coordinates after a failed new city search', async () => {
+  const h = harness();
+  h.run("weatherKey='test-key'; appState.settings.autoRefresh='5'; setupAutoRefresh()");
+  const first = h.run('fetchWeatherByCoords(1.25, -2.5)');
+  h.requests[0].resolve(response(weather('Coordinates')));
+  await tick();
+  h.requests[1].resolve(response(forecast('Coordinates')));
+  await first;
+  const failed = h.run("fetchWeather('Unresolved')");
+  h.requests[2].resolve(response(weather('Unresolved'), false));
+  await failed;
+  h.listeners.refresh();
+  assert.match(h.requests[3].url, /lat=1.25&lon=-2.5&/);
+  h.requests[3].resolve(response(weather('Coordinates')));
+  await tick();
+  assert.match(h.requests[4].url, /lat=1.25&lon=-2.5&/);
+  h.requests[4].resolve(response(forecast('Coordinates')));
+  await tick();
+});
+
+test('initialization restores the saved auto-refresh setting without fetching prematurely', () => {
+  const h = harness();
+  h.run("setupWeatherAccess=()=>{}; renderSavedCities=()=>{}; appState.settings.autoRefresh='5'; init()");
+  assert.equal(typeof h.listeners.refresh, 'function');
+  h.listeners.refresh();
+  assert.equal(h.requests.length, 0);
+});
