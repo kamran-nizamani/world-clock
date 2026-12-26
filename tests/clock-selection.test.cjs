@@ -12,10 +12,18 @@ function load(raw = null, { readError = false, writeError = false } = {}) {
     const writes = [];
     let init;
     function element() {
+        const handlers = new Map();
+        const classes = new Set();
         return {
-            value: '', innerHTML: '', style: {}, dataset: {},
-            classList: { add() {}, remove() {} },
-            addEventListener() {}, appendChild() {}, focus() {},
+            value: '', innerHTML: '', style: {}, dataset: {}, disabled: false,
+            classList: {
+                add(name) { classes.add(name); }, remove(name) { classes.delete(name); },
+                contains(name) { return classes.has(name); }
+            },
+            addEventListener(event, fn) { handlers.set(event, fn); },
+            click() { if (!this.disabled) handlers.get('click')?.({target: this}); },
+            input(value) { this.value = value; handlers.get('input')?.({target: this}); },
+            appendChild() {}, focus() {},
             querySelectorAll() { return []; }
         };
     }
@@ -49,7 +57,7 @@ function load(raw = null, { readError = false, writeError = false } = {}) {
     return {
         selected: () => JSON.parse(vm.runInContext('JSON.stringify(selectedTimezones)', context)),
         run: source => vm.runInContext(source, context),
-        grid: document.getElementById('clocksGrid'), status: document.getElementById('storageStatus'), writes
+        grid: document.getElementById('clocksGrid'), status: document.getElementById('storageStatus'), element: id => document.getElementById(id), writes
     };
 }
 
@@ -92,4 +100,21 @@ test('storage write failure still updates the current tab', () => {
     assert.deepEqual(app.selected(), ['Asia/Tokyo', 'Asia/Dubai']);
     assert.match(app.grid.innerHTML, /Dubai/);
     assert.match(app.status.textContent, /this tab only/);
+});
+
+test('Add opens the timezone browser without requiring a search', () => {
+    const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+    const markup = html.match(/<button[^>]*id="addBtn"[^>]*>/)[0];
+    const app = load();
+    const add = app.element('addBtn');
+    const modal = app.element('modal');
+    const search = app.element('searchInput');
+    for (const value of ['', 'not-a-real-timezone', 'Tokyo', '']) {
+        search.input(value);
+        modal.classList.add('hidden');
+        assert.equal(add.disabled, false, "Add should stay enabled for " + value);
+        add.click();
+        assert.equal(modal.classList.contains('hidden'), false);
+    }
+    assert.doesNotMatch(markup, /\bdisabled\b/);
 });
